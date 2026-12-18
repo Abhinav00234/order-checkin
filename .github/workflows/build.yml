@@ -5,6 +5,9 @@ on:
     branches: [main, master]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -26,8 +29,16 @@ jobs:
       - name: Build debug APK
         run: ./gradlew assembleDebug
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - name: Rename APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk OrderCheckIn.apk
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
         with:
-          name: OrderCheckIn
-          path: app/build/outputs/apk/debug/app-debug.apk
+          tag_name: v2.0-dec18
+          name: Order Check-In – Dec 18
+          body: |
+            Beach Corner Store order check-in app.
+            Download OrderCheckIn.apk below and install it.
+            Allow camera permission when asked.
+          files: OrderCheckIn.apk
