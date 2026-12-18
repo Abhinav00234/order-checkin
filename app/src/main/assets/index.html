@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Order Check-In – Dec 18</title>
+<meta name="claude:search" content="Wholesale invoice check-in tool for Beach Corner Store Dec 18 order. Scan barcodes or tap items to mark received quantities. Generates receipt showing shorts and overs.">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,system-ui,sans-serif;background:#f0f0f0;color:#111;-webkit-tap-highlight-color:transparent}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:none}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.hdr{position:sticky;top:0;z-index:50;background:#111;color:#fff;padding:12px 16px}
+.hdr h1{font-size:17px;font-weight:700}
+.hdr .sub{font-size:12px;color:#aaa;margin-top:2px}
+.prog{margin-top:8px;height:6px;background:#333;border-radius:3px;overflow:hidden}
+.prog .fill{height:100%;background:#38a169;border-radius:3px;transition:width .3s}
+</style>
+<div class="hdr">
+  <h1>Order Check-In</h1>
+  <div class="sub">Beach Corner Store – Dec 18 – <span id="progTxt">0/0</span></div>
+  <div class="prog"><div class="fill" id="progBar" style="width:0%"></div></div>
+</div>
+
+<style>
+.ctl{position:sticky;top:76px;z-index:49;background:#f0f0f0;padding:8px 12px;display:flex;gap:6px}
+.ctl input{flex:1;padding:9px 12px;border:1px solid #ccc;border-radius:8px;font-size:16px;background:#fff}
+.ctl .scan{background:#c53030;color:#fff;border-radius:8px;padding:9px 14px;font-weight:600;font-size:14px;white-space:nowrap}
+.tabs{display:flex;gap:0;padding:0 12px 4px;background:#f0f0f0}
+.tabs button{flex:1;padding:6px 0;font-size:12px;font-weight:600;background:none;color:#888;border-bottom:2px solid transparent}
+.tabs button.on{color:#111;border-color:#111}
+</style>
+<div class="ctl">
+  <input type="text" id="search" placeholder="Search items…" autocomplete="off">
+  <button class="scan" onclick="startScan()">📷 Scan</button>
+</div>
+<div class="tabs">
+  <button class="on" onclick="setFilter('all',this)">All</button>
+  <button onclick="setFilter('todo',this)">Unchecked</button>
+  <button onclick="setFilter('done',this)">Done</button>
+  <button onclick="setFilter('short',this)">Short</button>
+</div>
+
+<style>
+.list{padding:4px 12px 120px}
+.it{background:#fff;border-radius:10px;padding:10px 12px;margin-bottom:6px;display:flex;align-items:center;gap:10px;border-left:4px solid #ddd;transition:all .15s}
+.it.ok{border-left-color:#38a169;background:#f0fff4}
+.it.sh{border-left-color:#c53030;background:#fff5f5}
+.it .info{flex:1;min-width:0}
+.it .nm{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it .det{font-size:11px;color:#888;margin-top:1px}
+.it .cnt{text-align:center;min-width:50px}
+.it .got{font-size:22px;font-weight:700;line-height:1}
+.it .of{font-size:11px;color:#888}
+.it .got.nil{color:#bbb}
+</style>
+<div class="list" id="list"></div>
+
+<style>
+.bot{position:fixed;bottom:0;left:0;right:0;background:#111;padding:10px 12px;display:flex;gap:8px;z-index:50}
+.bot button{flex:1;padding:11px;border-radius:8px;font-weight:600;font-size:14px}
+.btn-r{background:#38a169;color:#fff}
+.btn-x{background:#333;color:#fff}
+</style>
+<div class="bot">
+  <button class="btn-x" onclick="resetAll()">Reset</button>
+  <button class="btn-r" onclick="makeReceipt()">Make Receipt</button>
+</div>
+
+<style>
+.modal{display:none;position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.65);justify-content:center;align-items:center;padding:20px}
+.modal.on{display:flex}
+.mbox{background:#fff;border-radius:16px;padding:20px;width:300px;max-width:100%}
+.mbox h3{font-size:16px;margin-bottom:4px}
+.mbox .msub{font-size:13px;color:#888;margin-bottom:14px}
+.mbox input[type=number]{width:100%;padding:12px;font-size:28px;text-align:center;border:2px solid #ddd;border-radius:8px;margin-bottom:12px;-moz-appearance:textfield}
+.mbox input::-webkit-inner-spin-button{-webkit-appearance:none}
+.mbtn{display:flex;gap:6px}
+.mbtn button{flex:1;padding:10px;border-radius:8px;font-weight:600;font-size:14px}
+.mb-all{background:#38a169;color:#fff}
+.mb-sav{background:#3182ce;color:#fff}
+.mb-non{background:#e53e3e;color:#fff}
+.mb-cls{background:#eee;color:#333}
+.rcpt{max-height:70vh;overflow-y:auto}
+.rcpt pre{font-size:12px;white-space:pre-wrap;line-height:1.5}
+.rcpt .rbtn{display:flex;gap:6px;margin-top:12px}
+.rcpt .rbtn button{flex:1;padding:10px;border-radius:8px;font-weight:600;font-size:14px}
+</style>
+
+<div class="modal" id="cntM">
+  <div class="mbox">
+    <h3 id="cntName"></h3>
+    <div class="msub">Ordered: <b id="cntOrd"></b></div>
+    <input type="number" id="cntIn" min="0" inputmode="numeric" placeholder="0">
+    <div class="mbtn">
+      <button class="mb-all" id="cntAll">All</button>
+      <button class="mb-non" onclick="saveCnt(0)">None</button>
+      <button class="mb-sav" onclick="saveCnt()">Save</button>
+      <button class="mb-cls" onclick="closeCnt()">✕</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="rcptM">
+  <div class="mbox rcpt" style="width:340px">
+    <pre id="rcptTxt"></pre>
+    <div class="rbtn">
+      <button class="mb-sav" onclick="copyRcpt()">Copy</button>
+      <button class="mb-cls" onclick="closeRcpt()">Close</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="pickM">
+  <div class="mbox" style="max-height:80vh;overflow-y:auto">
+    <h3>Barcode not found</h3>
+    <div class="msub" id="pickCode"></div>
+    <input type="text" id="pickSearch" placeholder="Search to assign…" style="width:100%;padding:9px;border:1px solid #ddd;border-radius:8px;margin-bottom:8px;font-size:14px">
+    <div id="pickList" style="max-height:40vh;overflow-y:auto"></div>
+    <button class="mb-cls" style="width:100%;margin-top:8px" onclick="closePick()">Cancel</button>
+  </div>
+</div>
+
+<div class="modal" id="scanM">
+  <div style="position:relative;width:100%;height:100%">
+    <video id="scanVid" autoplay playsinline style="width:100%;height:100%;object-fit:cover"></video>
+    <div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:260px;height:120px;border:3px solid #38a169;border-radius:12px;box-shadow:0 0 0 9999px rgba(0,0,0,.45)"></div>
+    <div style="position:absolute;top:20px;left:0;right:0;text-align:center;color:#fff;font-size:14px;font-weight:600;text-shadow:0 1px 4px #000">Point at barcode</div>
+    <button onclick="stopScan()" style="position:absolute;bottom:40px;left:50%;transform:translateX(-50%);background:#e53e3e;color:#fff;padding:12px 32px;border-radius:10px;font-weight:700;font-size:16px;border:none">Cancel</button>
+    <button onclick="toggleLight()" id="lightBtn" style="position:absolute;bottom:40px;right:20px;background:#333;color:#fff;padding:12px 14px;border-radius:10px;font-weight:600;font-size:14px;border:none">💡</button>
+  </div>
+</div>
+
+<script>
+const ITEMS=[
+{n:"MUG ROOTBEER",u:"06590004051",q:2,p:2.40},
+{n:"PEPSI COLA DIET",u:"06900001428",q:6,p:7.20},
+{n:"DIET PEPSI MAX",u:"06900011371",q:2,p:2.40},
+{n:"7UP LIGHT",u:"06540000160",q:2,p:2.40},
+{n:"CRUSH ORANGE",u:"04500000683",q:2,p:2.40},
+{n:"DR PEPPER ORANGE",u:"01450000137",q:2,p:2.40},
+{n:"DR PEPPER ZERO SUGAR",u:"",q:2,p:2.40},
+{n:"SCHWEPPES",u:"01600012002",q:2,p:2.40},
+{n:"CRUSH ORANGE (case 18)",u:"",q:18,p:144.00},
+{n:"REESE PBC KING",u:"05660049321",q:1,p:49.00},
+{n:"REESE PBC",u:"",q:1,p:40.99},
+{n:"REESE PBC W/REESE S",u:"05660049324",q:1,p:40.99},
+{n:"RSBC DAIRY FRUIT NUT",u:"",q:1,p:27.49},
+{n:"CADBURY DAIRY FRUIT",u:"06120001865",q:1,p:27.49},
+{n:"CADBURY WUNDERBAR",u:"",q:1,p:27.99},
+{n:"CADBURY MR BIG ORIG",u:"",q:1,p:27.99},
+{n:"CADBURY MR BIG CHOC",u:"",q:1,p:27.99},
+{n:"KINDER BUENO MINIS",u:"06520000376",q:2,p:8.98},
+{n:"CANADA DRY CRANBERRY",u:"06521000563",q:3,p:7.98},
+{n:"CD CLUB SODA",u:"06521000895",q:3,p:1.20},
+{n:"CD GINGERALE",u:"06700011130",q:2,p:3.60},
+{n:"CD GINGER SODA 2R",u:"06700001065",q:4,p:4.80},
+{n:"COCA-CHERRY CANS",u:"06700011056",q:2,p:4.80},
+{n:"COCA-COLA ZERO CANS",u:"",q:2,p:2.40},
+{n:"SPRITE ZERO",u:"06700011231",q:2,p:2.40},
+{n:"COCA-COLA ZERO (case)",u:"",q:16,p:127.84},
+{n:"HUBBA BUBBA",u:"06700001668",q:8,p:17.99},
+{n:"COKE DIET",u:"",q:1,p:2.00},
+{n:"COCA-COLA ZERO",u:"",q:1,p:2.00},
+{n:"FRESCA",u:"",q:1,p:2.00},
+{n:"COCA-COLA",u:"",q:1,p:2.00},
+{n:"COCA COLA 12-pk",u:"",q:20,p:55.80},
+{n:"AHA PEACH HONEY",u:"06700011439",q:2,p:11.98},
+{n:"OH HENRY SINGLE",u:"",q:1,p:12.98},
+{n:"BUBLY GRAPEFRUIT",u:"",q:2,p:12.98},
+{n:"PEPSI DIET 16-pk",u:"03000001376",q:16,p:31.84},
+{n:"PEPSI MAX 16-pk",u:"",q:16,p:31.84},
+{n:"BOBS SLIM MANGO",u:"",q:2,p:12.40},
+{n:"BOBS SLIM BLACKBERRY",u:"",q:2,p:12.40},
+{n:"BUBLY SP WATER PEACH",u:"",q:1,p:6.49},
+{n:"HONEST ABS ZERO",u:"0690015886",q:1,p:25.49},
+{n:"MONSTER ZERO ULTRA",u:"",q:1,p:25.49},
+{n:"MONSTER PURPLE PUNCH",u:"",q:1,p:25.49},
+{n:"MONSTER PUNCH MANGO",u:"",q:1,p:25.49},
+{n:"MONSTER ULTRA FIESTA",u:"",q:1,p:25.49},
+{n:"MONSTER BOSTIK",u:"",q:1,p:25.49},
+{n:"MONSTER BOTS ENERGY",u:"",q:1,p:25.49},
+{n:"MONSTER BOSTIK (2)",u:"",q:1,p:25.49},
+{n:"MONSTER ULT ICE GUM",u:"",q:1,p:16.69},
+{n:"CORN NUTS RANCH",u:"",q:1,p:4.80},
+{n:"FUZE LEMON ICED",u:"",q:1,p:6.49},
+{n:"PRLD NOODLE CRK CRK",u:"",q:1,p:33.96},
+{n:"WACH 1/2 MOON",u:"",q:3,p:11.97},
+{n:"PASSION FLAKE",u:"",q:1,p:11.97},
+{n:"WACH CARAMEL",u:"",q:1,p:11.97},
+{n:"VALUE CHEESE BURRITO",u:"",q:1,p:9.99},
+{n:"SPICY BEEF DINNER",u:"",q:1,p:9.99}
+];
+
+let got={},bmap={},filter='all',curItem=null;
+const $=id=>document.getElementById(id);
+
+function init(d){
+  if(d.got)got=d.got;
+  if(d.bmap)bmap=d.bmap;
+  render();
+  $('search').addEventListener('input',render);
+  $('cntIn').addEventListener('keydown',e=>{if(e.key==='Enter')saveCnt()});
+}
+
+function save(){
+  const d={got,bmap};
+  try{localStorage.setItem('bcs-dec18',JSON.stringify(d))}catch(e){}
+  if(window.claude?.hot?.snapshot)window.claude.hot.snapshot(()=>d);
+}
+
+function render(){
+  const q=$('search').value.toLowerCase();
+  const el=$('list');
+  let checked=0,total=ITEMS.length,html='';
+  ITEMS.forEach((item,i)=>{
+    const g=got[i];
+    const done=g!=null;
+    if(done)checked++;
+    const short=done&&g<item.q;
+    if(filter==='todo'&&done)return;
+    if(filter==='done'&&!done)return;
+    if(filter==='short'&&!short)return;
+    if(q&&!item.n.toLowerCase().includes(q))return;
+    const cls=short?'it sh':done?'it ok':'it';
+    html+=`<div class="${cls}" onclick="openCnt(${i})">
+      <div class="info"><div class="nm">${item.n}</div>
+      <div class="det">$${item.p.toFixed(2)}${item.u?' · '+item.u:''}</div></div>
+      <div class="cnt"><div class="got ${done?'':'nil'}">${done?g:'–'}</div>
+      <div class="of">of ${item.q}</div></div></div>`;
+  });
+  el.innerHTML=html||'<div style="text-align:center;padding:40px;color:#999">No items</div>';
+  $('progTxt').textContent=checked+'/'+total;
+  $('progBar').style.width=(checked/total*100)+'%';
+}
+
+function setFilter(f,btn){
+  filter=f;
+  document.querySelectorAll('.tabs button').forEach(b=>b.classList.remove('on'));
+  btn.classList.add('on');
+  render();
+}
+
+function openCnt(i){
+  curItem=i;
+  const item=ITEMS[i];
+  $('cntName').textContent=item.n;
+  $('cntOrd').textContent=item.q;
+  $('cntIn').value=got[i]!=null?got[i]:'';
+  $('cntAll').textContent='All '+item.q;
+  $('cntAll').onclick=()=>saveCnt(item.q);
+  $('cntM').classList.add('on');
+  setTimeout(()=>$('cntIn').focus(),100);
+}
+
+function saveCnt(v){
+  if(v==null)v=parseInt($('cntIn').value)||0;
+  got[curItem]=v;
+  save();closeCnt();render();
+}
+
+function closeCnt(){$('cntM').classList.remove('on');curItem=null}
+
+let scanStream=null,scanTimer=null,scanTrack=null;
+
+async function startScan(){
+  if(!('BarcodeDetector' in window)){alert('BarcodeDetector not supported. Use Chrome on Android.');return}
+  try{
+    scanStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280},height:{ideal:720}}});
+    const vid=$('scanVid');
+    vid.srcObject=scanStream;
+    await vid.play();
+    scanTrack=scanStream.getVideoTracks()[0];
+    $('scanM').classList.add('on');
+    const det=new BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e','code_128']});
+    scanTimer=setInterval(async()=>{
+      try{
+        const res=await det.detect(vid);
+        if(res.length){
+          stopScan();
+          handleCode(res[0].rawValue);
+        }
+      }catch(e){}
+    },250);
+  }catch(err){
+    alert('Camera access denied. Check permissions.');
+  }
+}
+
+function stopScan(){
+  if(scanTimer){clearInterval(scanTimer);scanTimer=null}
+  if(scanStream){scanStream.getTracks().forEach(t=>t.stop());scanStream=null;scanTrack=null}
+  $('scanVid').srcObject=null;
+  $('scanM').classList.remove('on');
+}
+
+async function toggleLight(){
+  if(!scanTrack)return;
+  try{
+    const caps=scanTrack.getCapabilities();
+    if(caps.torch){
+      const on=scanTrack.getSettings().torch||false;
+      await scanTrack.applyConstraints({advanced:[{torch:!on}]});
+      $('lightBtn').style.background=on?'#333':'#f6e05e';
+    }
+  }catch(e){}
+}
+
+function handleCode(code){
+  let idx=ITEMS.findIndex(it=>it.u&&it.u===code);
+  if(idx<0)idx=ITEMS.findIndex(it=>it.u&&(code.includes(it.u)||it.u.includes(code)));
+  if(idx<0&&bmap[code]!=null)idx=bmap[code];
+  if(idx>=0){openCnt(idx);return}
+  showPick(code);
+}
+
+function showPick(code){
+  $('pickCode').textContent='Code: '+code;
+  const ps=$('pickSearch');ps.value='';
+  renderPickList(code,'');
+  ps.oninput=()=>renderPickList(code,ps.value.toLowerCase());
+  $('pickM').classList.add('on');
+}
+
+function renderPickList(code,q){
+  let h='';
+  ITEMS.forEach((it,i)=>{
+    if(q&&!it.n.toLowerCase().includes(q))return;
+    h+=`<div style="padding:10px;border-bottom:1px solid #eee;cursor:pointer" onclick="assignCode('${code}',${i})">${it.n}</div>`;
+  });
+  $('pickList').innerHTML=h;
+}
+
+function assignCode(code,i){
+  bmap[code]=i;save();
+  $('pickM').classList.remove('on');
+  openCnt(i);
+}
+
+function closePick(){$('pickM').classList.remove('on')}
+
+function makeReceipt(){
+  let full=[],short=[],over=[],unchecked=[];
+  let invTotal=0,gotTotal=0;
+  ITEMS.forEach((it,i)=>{
+    invTotal+=it.p;
+    const g=got[i];
+    if(g==null){unchecked.push(it);return}
+    const unit=it.p/it.q;
+    const gVal=g*unit;
+    gotTotal+=gVal;
+    if(g===it.q)full.push(it);
+    else if(g<it.q)short.push({...it,got:g,diff:it.q-g,credit:(it.q-g)*unit});
+    else over.push({...it,got:g,diff:g-it.q,extra:(g-it.q)*unit});
+  });
+  let t='BEACH CORNER STORE\nOrder Check-In – Dec 18\n';
+  t+='─'.repeat(34)+'\n\n';
+  t+=`✓ RECEIVED IN FULL: ${full.length}\n`;
+  if(short.length){
+    t+=`\n✗ SHORT: ${short.length}\n`;
+    let cred=0;
+    short.forEach(s=>{t+=`  ${s.n}\n    got ${s.got} of ${s.q} (short ${s.diff}) -$${s.credit.toFixed(2)}\n`;cred+=s.credit});
+    t+=`  CREDIT OWED: $${cred.toFixed(2)}\n`;
+  }
+  if(over.length){
+    t+=`\n+ OVER: ${over.length}\n`;
+    over.forEach(s=>{t+=`  ${s.n}\n    got ${s.got} of ${s.q} (over ${s.diff}) +$${s.extra.toFixed(2)}\n`});
+  }
+  if(unchecked.length){
+    t+=`\n? NOT CHECKED: ${unchecked.length}\n`;
+    unchecked.forEach(u=>{t+=`  ${u.n} (${u.q})\n`});
+  }
+  t+='\n'+'─'.repeat(34)+'\n';
+  t+=`Invoice total: $${invTotal.toFixed(2)}\n`;
+  t+=`Received value: $${gotTotal.toFixed(2)}\n`;
+  const diff=invTotal-gotTotal;
+  if(diff>0.01)t+=`Credit owed: $${diff.toFixed(2)}\n`;
+  t+='(Excl. deposits & recycling fees)\n';
+  $('rcptTxt').textContent=t;
+  $('rcptM').classList.add('on');
+}
+
+function copyRcpt(){
+  const t=$('rcptTxt').textContent;
+  try{navigator.clipboard.writeText(t)}catch(e){}
+}
+
+function closeRcpt(){$('rcptM').classList.remove('on')}
+
+function resetAll(){
+  if(!confirm('Reset all counts?'))return;
+  got={};save();render();
+}
+
+// Boot
+if(window.claude?.hot?.ready){
+  window.claude.hot.ready(init);
+}else{
+  let d={};
+  try{d=JSON.parse(localStorage.getItem('bcs-dec18'))||{}}catch(e){}
+  init(d);
+}
+</script>
+</body>
+</html>
